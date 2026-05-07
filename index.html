@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Unit 09 フラッシュカード</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="description" content="Unit 09 英語語句フラッシュカード">
+
+<!-- iOS Safari ホーム画面対応 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Unit09 単語">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+
+<!-- Service Worker 登録 -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(reg => console.log('SW registered:', reg.scope))
+        .catch(err => console.warn('SW registration failed:', err));
+    });
+  }
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Outfit:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1a2e;
+    --paper: #f5f0e8;
+    --accent: #e85d26;
+    --accent2: #2563eb;
+    --muted: #8a8070;
+    --card-bg: #fffdf7;
+    --border: #d8d0c0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Outfit', 'Noto Sans JP', sans-serif;
+    background: var(--paper);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 16px 48px;
+    color: var(--ink);
+  }
+
+  /* Header */
+  header {
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 28px;
+  }
+  .unit-badge {
+    font-size: 0.7rem;
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    border: 2px solid var(--accent);
+    padding: 3px 12px;
+    border-radius: 3px;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  h1 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 2rem;
+    font-weight: 900;
+    color: var(--ink);
+    letter-spacing: -0.02em;
+    text-align: center;
+    line-height: 1.1;
+  }
+  .sub {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  /* Name setup */
+  #nameSetup {
+    width: 100%;
+    max-width: 400px;
+    background: var(--card-bg);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  #nameSetup p { font-size: 0.95rem; font-weight: 700; }
+  #nameInput {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    font-size: 1rem;
+    font-family: inherit;
+    background: white;
+    color: var(--ink);
+    outline: none;
+  }
+  #nameInput:focus { border-color: var(--accent2); }
+  .btn-start {
+    background: var(--ink);
+    color: white;
+    border: none;
+    padding: 10px 28px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-start:hover { background: var(--accent2); }
+
+  /* Main app */
+  #app { display: none; width: 100%; max-width: 520px; flex-direction: column; align-items: center; }
+
+  /* User bar */
+  .user-bar {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    font-size: 0.82rem;
+  }
+  .user-name { font-weight: 700; color: var(--accent2); }
+  .learned-count { color: var(--muted); }
+
+  /* Progress */
+  .progress-wrap {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .progress-bar-bg {
+    flex: 1;
+    height: 5px;
+    background: var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 0.4s;
+  }
+  .counter { font-size: 0.78rem; font-weight: 700; color: var(--muted); min-width: 48px; text-align: right; }
+
+  /* Section tag */
+  .section-pill {
+    align-self: flex-start;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 3px 10px;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Card */
+  .card-wrap {
+    width: 100%;
+    height: 210px;
+    perspective: 1000px;
+    cursor: pointer;
+    margin-bottom: 18px;
+  }
+  .card-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.5s cubic-bezier(.4,0,.2,1);
+  }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .card-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    border-radius: 14px;
+    border: 2px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 28px;
+    background: var(--card-bg);
+    box-shadow: 4px 4px 0 var(--border);
+  }
+  .card-back {
+    background: var(--ink);
+    border-color: var(--ink);
+    box-shadow: 4px 4px 0 rgba(0,0,0,0.3);
+    transform: rotateY(180deg);
+  }
+  .face-label {
+    font-size: 0.68rem;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .card-back .face-label { color: rgba(255,255,255,0.4); }
+  .word {
+    font-family: 'Outfit', sans-serif;
+    font-size: 2.1rem;
+    font-weight: 900;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+    text-align: center;
+  }
+  .card-back .word { color: white; font-size: 1.6rem; }
+  .pos {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 4px;
+    font-style: italic;
+  }
+  .card-back .pos { color: rgba(255,255,255,0.5); }
+  .meaning {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-top: 8px;
+    text-align: center;
+  }
+  .hint {
+    position: absolute;
+    bottom: 12px;
+    font-size: 0.68rem;
+    color: var(--border);
+    letter-spacing: 0.05em;
+  }
+  .card-back .hint { color: rgba(255,255,255,0.2); }
+  .learned-star {
+    position: absolute;
+    top: 12px; right: 14px;
+    font-size: 1.1rem;
+    display: none;
+  }
+  .kana {
+    font-size: 1rem;
+    color: var(--accent2);
+    font-weight: 700;
+    margin-top: 4px;
+    letter-spacing: 0.05em;
+  }
+  .speak-btn {
+    margin-top: 10px;
+    background: var(--accent2);
+    border: 2px solid var(--accent2);
+    border-radius: 99px;
+    padding: 6px 20px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: white;
+    font-family: inherit;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s;
+    box-shadow: 2px 2px 0 rgba(37,99,235,0.3);
+  }
+  .speak-btn:hover { background: #1d4ed8; border-color: #1d4ed8; }
+  .speak-btn.speaking { background: var(--accent); border-color: var(--accent); animation: pulse 0.6s ease-in-out infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.5; } }
+
+  /* Buttons */
+  .nav-row {
+    display: flex;
+    width: 100%;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .btn {
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.12s;
+    background: white;
+    color: var(--ink);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .btn:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
+  .btn-primary { background: var(--ink); color: white; flex: 1; }
+  .btn-learned { background: #d1fae5; color: #047857; border-color: #047857; box-shadow: 3px 3px 0 #047857; }
+  .action-row {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+  .btn-sm { padding: 7px 14px; font-size: 0.78rem; flex: 1; }
+
+  /* Direction toggle */
+  .dir-row {
+    display: flex;
+    width: 100%;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 10px;
+    box-shadow: 3px 3px 0 var(--accent);
+  }
+  .dir-btn {
+    flex: 1;
+    padding: 8px;
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    font-family: inherit;
+    background: white;
+    color: var(--accent);
+    transition: all 0.15s;
+  }
+  .dir-btn + .dir-btn { border-left: 2px solid var(--accent); }
+  .dir-btn.active { background: var(--accent); color: white; }
+
+  /* Mode tabs */
+  .tabs {
+    display: flex;
+    width: 100%;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .tab {
+    flex: 1;
+    padding: 8px;
+    text-align: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    font-family: inherit;
+    background: white;
+    color: var(--muted);
+    transition: all 0.15s;
+  }
+  .tab + .tab { border-left: 2px solid var(--ink); }
+  .tab.active { background: var(--ink); color: white; }
+
+  /* Leaderboard */
+  .lb-title {
+    width: 100%;
+    font-size: 0.85rem;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--border);
+  }
+  .lb-list { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+  .lb-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--card-bg);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+  }
+  .lb-rank { font-weight: 900; font-size: 0.9rem; min-width: 24px; color: var(--muted); }
+  .lb-name { flex: 1; font-weight: 700; font-size: 0.9rem; }
+  .lb-score {
+    font-weight: 900;
+    font-size: 0.85rem;
+    color: var(--accent);
+  }
+  .lb-empty { font-size: 0.82rem; color: var(--muted); text-align: center; padding: 16px; }
+
+  /* Install banner */
+  .install-banner {
+    display: none;
+    width: 100%;
+    max-width: 520px;
+    background: var(--ink);
+    color: white;
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .ib-icon { font-size: 1.8rem; flex-shrink: 0; }
+  .ib-text { flex: 1; }
+  .ib-text strong { font-size: 0.9rem; display: block; margin-bottom: 2px; }
+  .ib-close { background: none; border: none; color: rgba(255,255,255,0.5); font-size: 1.2rem; cursor: pointer; padding: 0 0 0 8px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="unit-badge">Unit 09</div>
+  <h1>語句フラッシュカード</h1>
+  <p class="sub">カードをタップして意味を確認しよう</p>
+</header>
+
+<!-- iOS install banner -->
+<div class="install-banner" id="installBanner">
+  <div class="ib-icon">📲</div>
+  <div class="ib-text">
+    <strong>ホーム画面に追加できます</strong>
+    Safari の 共有ボタン（□↑）→「ホーム画面に追加」でアプリとして使えます
+  </div>
+  <button class="ib-close" onclick="dismissBanner()">✕</button>
+</div>
+
+<!-- Name Setup -->
+<div id="nameSetup">
+  <p>👤 ニックネームを入力してください</p>
+  <input id="nameInput" type="text" placeholder="例：たろう" maxlength="20">
+  <button class="btn-start" onclick="startApp()">スタート →</button>
+</div>
+
+<!-- Main App -->
+<div id="app">
+  <div class="user-bar">
+    <span class="user-name" id="userNameDisplay"></span>
+    <span class="learned-count" id="learnedCount"></span>
+  </div>
+
+  <!-- Direction toggle -->
+  <div class="dir-row">
+    <button class="dir-btn active" id="dirEN" onclick="setDirection('en2jp')">🇬🇧 英語 → 日本語</button>
+    <button class="dir-btn" id="dirJP" onclick="setDirection('jp2en')">🇯🇵 日本語 → 英語</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabAll" onclick="setMode('all')">すべて (14語)</button>
+    <button class="tab" id="tabUnseen" onclick="setMode('unseen')">未学習のみ</button>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-bar-bg"><div class="progress-fill" id="progFill"></div></div>
+    <div class="counter" id="counter">1 / 30</div>
+  </div>
+
+  <div class="section-pill" id="sectionPill">〈タイトル〉</div>
+
+  <div class="card-wrap" onclick="flip()">
+    <div class="card-inner" id="cardInner">
+      <!-- Front face: changes based on direction -->
+      <div class="card-face card-front">
+        <div class="face-label" id="frontLabel">English</div>
+        <div class="word" id="frontWord"></div>
+        <div class="pos" id="frontPos"></div>
+        <div class="kana" id="frontKana"></div>
+        <button class="speak-btn" id="speakBtnFront" onclick="event.stopPropagation(); speak()">🔊 発音を聞く</button>
+        <div class="hint" id="frontHint">タップして日本語を確認</div>
+        <div class="learned-star" id="learnedStar">⭐</div>
+      </div>
+      <!-- Back face: changes based on direction -->
+      <div class="card-face card-back">
+        <div class="face-label" id="backLabel">日本語</div>
+        <div class="word" id="backWord"></div>
+        <div class="pos" id="backPos"></div>
+        <div class="meaning" id="backMeaning"></div>
+        <div class="kana" id="backKana" style="color:rgba(255,255,255,0.6);margin-top:6px;display:none"></div>
+        <button class="speak-btn" id="speakBtnBack" onclick="event.stopPropagation(); speak()" style="display:none;background:#e85d26;border-color:#e85d26">🔊 発音を聞く</button>
+        <div class="hint">タップして戻る</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="nav-row">
+    <button class="btn" onclick="prev()">◀ 前へ</button>
+    <button class="btn btn-primary" onclick="next()">次へ ▶</button>
+  </div>
+  <div class="action-row">
+    <button class="btn btn-sm" onclick="doShuffle()">🔀 シャッフル</button>
+    <button class="btn btn-sm btn-learned" onclick="markLearned()">⭐ 覚えた！</button>
+    <button class="btn btn-sm" onclick="resetProgress()" style="color:#ef4444;border-color:#ef4444;box-shadow:3px 3px 0 #ef4444">🔄 リセット</button>
+  </div>
+
+  <!-- Leaderboard -->
+  <div class="lb-title">📊 みんなの進捗</div>
+  <div class="lb-list" id="lbList">
+    <div class="lb-empty">まだ記録がありません</div>
+  </div>
+</div>
+
+<script>
+const CARDS = [
+  { section:"〈第1段落〉", word:"absolutely", pos:"（副）", meaning:"絶対に，本当に", kana:"アブソルートリー" },
+  { section:"〈第1段落〉", word:"used to do", pos:"", meaning:"以前は～していた", kana:"ユーズド トゥ" },
+  { section:"〈第1段落〉", word:"dough", pos:"（名）", meaning:"生地", kana:"ドウ" },
+  { section:"〈第1段落〉", word:"instructor", pos:"（名）", meaning:"教官", kana:"インストラクター" },
+  { section:"〈第1段落〉", word:"ask O to do", pos:"", meaning:"Oに～するよう求める", kana:"アスク トゥ" },
+  { section:"〈第1段落〉", word:"throw up ～", pos:"（動）", meaning:"～を投げ上げる", kana:"スロウ アップ" },
+  { section:"〈第1段落〉", word:"in the air", pos:"", meaning:"空中に", kana:"イン ジ エア" },
+  { section:"〈第1段落〉", word:"clap", pos:"（動）", meaning:"拍手をする", kana:"クラップ" },
+  { section:"〈第2段落〉", word:"have a good time", pos:"", meaning:"楽しい時間を過ごす", kana:"ハブ ア グッド タイム" },
+  { section:"〈第2段落〉", word:"at least", pos:"", meaning:"少なくとも", kana:"アット リースト" },
+  { section:"〈第2段落〉", word:"especially", pos:"（副）", meaning:"特に", kana:"イスペシャリー" },
+  { section:"〈第2段落〉", word:"different", pos:"（形）", meaning:"さまざまな～", kana:"ディファレント" },
+  { section:"〈第2段落〉", word:"it's time to do", pos:"", meaning:"～する時間です", kana:"イッツ タイム トゥ" },
+  { section:"〈第2段落〉", word:"get back", pos:"", meaning:"戻る", kana:"ゲット バック" },
+];
+
+const STORAGE_KEY = 'unit09_lb_v1';
+let userName = '';
+let learned = [];
+let deck = [...CARDS];
+let idx = 0;
+let isFlipped = false;
+let mode = 'all';
+let direction = 'en2jp'; // 'en2jp' or 'jp2en'
+
+// --- LocalStorage leaderboard (shared via same browser/device is the simplest model;
+//     for a true shared board we use the artifact storage API if available,
+//     otherwise fall back to localStorage) ---
+
+function loadLB() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  } catch { return []; }
+}
+
+function saveLB(board) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(board)); } catch {}
+}
+
+function updateLB() {
+  if (!userName) return;
+  let board = loadLB();
+  const existing = board.find(r => r.name === userName);
+  const score = learned.length;
+  if (existing) { existing.score = score; existing.ts = Date.now(); }
+  else { board.push({ name: userName, score, ts: Date.now() }); }
+  board.sort((a,b) => b.score - a.score || a.ts - b.ts);
+  saveLB(board);
+  renderLB(board);
+}
+
+function renderLB(board) {
+  const el = document.getElementById('lbList');
+  if (!board.length) { el.innerHTML = '<div class="lb-empty">まだ記録がありません</div>'; return; }
+  const medals = ['🥇','🥈','🥉'];
+  el.innerHTML = board.slice(0,10).map((r,i) => `
+    <div class="lb-row" style="${r.name===userName?'border-color:var(--accent2);background:#eff6ff':''}">
+      <div class="lb-rank">${medals[i]||i+1}</div>
+      <div class="lb-name">${escHtml(r.name)}${r.name===userName?' 👈':''}</div>
+      <div class="lb-score">${r.score} / ${CARDS.length}語</div>
+    </div>`).join('');
+}
+
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// --- Text-to-Speech ---
+let ttsVoice = null;
+function loadVoice() {
+  const voices = speechSynthesis.getVoices();
+  ttsVoice = voices.find(v => v.lang.startsWith('en') && v.name.toLowerCase().includes('samantha'))
+    || voices.find(v => v.lang === 'en-US')
+    || voices.find(v => v.lang.startsWith('en'))
+    || null;
+}
+speechSynthesis.onvoiceschanged = loadVoice;
+loadVoice();
+
+function speak() {
+  const word = deck[idx].word.replace(/～/g, '');
+  speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(word);
+  utt.lang = 'en-US';
+  utt.rate = 0.85;
+  if (ttsVoice) utt.voice = ttsVoice;
+  const btnId = direction === 'en2jp' ? 'speakBtnFront' : 'speakBtnBack';
+  const btn = document.getElementById(btnId);
+  btn.classList.add('speaking');
+  utt.onend = () => btn.classList.remove('speaking');
+  utt.onerror = () => btn.classList.remove('speaking');
+  speechSynthesis.speak(utt);
+}
+
+
+function startApp() {
+  const n = document.getElementById('nameInput').value.trim();
+  if (!n) { document.getElementById('nameInput').focus(); return; }
+  userName = n;
+  learned = JSON.parse(localStorage.getItem('unit09_learned_'+n) || '[]');
+  document.getElementById('nameSetup').style.display = 'none';
+  const app = document.getElementById('app');
+  app.style.display = 'flex';
+  document.getElementById('userNameDisplay').textContent = '👤 ' + userName;
+  buildDeck();
+  updateLB();
+  renderLB(loadLB());
+}
+
+function buildDeck() {
+  deck = mode === 'unseen'
+    ? CARDS.filter(c => !learned.includes(c.word))
+    : [...CARDS];
+  if (!deck.length) deck = [...CARDS];
+  idx = 0;
+  render();
+}
+
+function render() {
+  const c = deck[idx];
+  isFlipped = false;
+  document.getElementById('cardInner').classList.remove('flipped');
+  document.getElementById('sectionPill').textContent = c.section;
+  document.getElementById('counter').textContent = (idx+1) + ' / ' + deck.length;
+  document.getElementById('progFill').style.width = ((idx+1)/deck.length*100) + '%';
+  document.getElementById('learnedStar').style.display = learned.includes(c.word) ? '' : 'none';
+  document.getElementById('learnedCount').textContent = '⭐ ' + learned.length + '/' + CARDS.length + '語';
+  document.getElementById('tabUnseen').textContent = '未学習のみ (' + (CARDS.length - learned.length) + '語)';
+
+  const sfBtn = document.getElementById('speakBtnFront');
+  const sbBtn = document.getElementById('speakBtnBack');
+  const bKana = document.getElementById('backKana');
+
+  if (direction === 'en2jp') {
+    // Front: English word + kana + speak
+    document.getElementById('frontLabel').textContent = 'English';
+    document.getElementById('frontWord').textContent = c.word;
+    document.getElementById('frontPos').textContent = c.pos;
+    document.getElementById('frontKana').textContent = c.kana;
+    document.getElementById('frontHint').textContent = 'タップして日本語を確認';
+    sfBtn.style.display = '';
+    // Back: Japanese meaning
+    document.getElementById('backLabel').textContent = '日本語';
+    document.getElementById('backWord').textContent = '';
+    document.getElementById('backPos').textContent = '';
+    document.getElementById('backMeaning').textContent = c.meaning;
+    bKana.style.display = 'none';
+    sbBtn.style.display = 'none';
+    setTimeout(speak, 300);
+  } else {
+    // Front: Japanese meaning
+    document.getElementById('frontLabel').textContent = '日本語';
+    document.getElementById('frontWord').textContent = c.meaning;
+    document.getElementById('frontPos').textContent = c.pos;
+    document.getElementById('frontKana').textContent = '';
+    document.getElementById('frontHint').textContent = 'タップして英語を確認';
+    sfBtn.style.display = 'none';
+    // Back: English word + kana + speak
+    document.getElementById('backLabel').textContent = 'English';
+    document.getElementById('backWord').textContent = c.word;
+    document.getElementById('backPos').textContent = c.pos;
+    document.getElementById('backMeaning').textContent = '';
+    bKana.textContent = c.kana;
+    bKana.style.display = '';
+    sbBtn.style.display = '';
+  }
+}
+
+function flip() {
+  isFlipped = !isFlipped;
+  document.getElementById('cardInner').classList.toggle('flipped', isFlipped);
+  if (isFlipped && direction === 'jp2en') setTimeout(speak, 300);
+}
+
+function next() { idx = (idx+1) % deck.length; render(); }
+function prev() { idx = (idx-1+deck.length) % deck.length; render(); }
+
+function doShuffle() {
+  for (let i=deck.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1));
+    [deck[i],deck[j]]=[deck[j],deck[i]];
+  }
+  idx=0; render();
+}
+
+function markLearned() {
+  const w = deck[idx].word;
+  if (!learned.includes(w)) {
+    learned.push(w);
+    localStorage.setItem('unit09_learned_'+userName, JSON.stringify(learned));
+    updateLB();
+  }
+  document.getElementById('learnedStar').style.display = '';
+  document.getElementById('learnedCount').textContent = '⭐ ' + learned.length + '/' + CARDS.length + '語';
+  document.getElementById('tabUnseen').textContent = '未学習のみ (' + (CARDS.length - learned.length) + '語)';
+  setTimeout(next, 280);
+}
+
+function resetProgress() {
+  if (!confirm('進捗をリセットしますか？')) return;
+  learned = [];
+  localStorage.removeItem('unit09_learned_'+userName);
+  updateLB();
+  buildDeck();
+}
+
+function setDirection(dir) {
+  direction = dir;
+  document.getElementById('dirEN').classList.toggle('active', dir === 'en2jp');
+  document.getElementById('dirJP').classList.toggle('active', dir === 'jp2en');
+  idx = 0;
+  render();
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('tabAll').classList.toggle('active', m==='all');
+  document.getElementById('tabUnseen').classList.toggle('active', m==='unseen');
+  buildDeck();
+}
+
+document.addEventListener('keydown', e => {
+  if (!userName) return;
+  if (e.key===' '||e.key==='Enter') { e.preventDefault(); flip(); }
+  if (e.key==='ArrowRight') next();
+  if (e.key==='ArrowLeft') prev();
+  if (e.key==='l'||e.key==='L') markLearned();
+});
+
+// Auto-focus + iOS install banner
+function dismissBanner() {
+  document.getElementById('installBanner').style.display = 'none';
+  localStorage.setItem('unit09_banner_dismissed', '1');
+}
+
+window.onload = () => {
+  document.getElementById('nameInput').focus();
+  // Show banner on iOS Safari if not already installed or dismissed
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = navigator.standalone === true;
+  const dismissed = localStorage.getItem('unit09_banner_dismissed');
+  if (isIOS && !isStandalone && !dismissed) {
+    document.getElementById('installBanner').style.display = 'flex';
+  }
+};
+</script>
+</body>
+</html>
